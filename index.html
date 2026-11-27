@@ -365,7 +365,7 @@ body{font-family:'Inter',sans-serif;background:var(--sc-bg);color:var(--sc-text)
         </div>
         <div class="mode-pills" id="MT">
           <button class="mode-pill active" onclick="sM('tour')">Explore</button>
-          <button class="mode-pill" onclick="sM('cutaway')">Cutaway</button>
+          <button class="mode-pill" onclick="sM('cutaway')" style="display:none">Cutaway</button>
           <button class="mode-pill" onclick="sM('picture')">Picture</button>
           <button class="mode-pill" id="flowToggleBtn" onclick="toggleFlow()" style="margin-left:8px;border-color:#4a90d9;color:#4a90d9">⟳ Flow</button>
         </div>
@@ -400,13 +400,13 @@ body{font-family:'Inter',sans-serif;background:var(--sc-bg);color:var(--sc-text)
           </div>
           <div id="explodeSliderBar" style="display:none;position:absolute;left:16px;right:16px;bottom:16px;background:rgba(10,10,10,.82);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px 16px;box-sizing:border-box;font-family:'Inter',sans-serif;pointer-events:auto">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-              <span style="color:#fff;font-size:12px;font-weight:600;letter-spacing:.2px">Spread parts apart</span>
-              <span id="explodeReassembleBtn" onclick="explodeReassemble()" style="color:#ff8f3d;font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:4px">&#8634; Reassemble</span>
+              <span style="color:#fff;font-size:12px;font-weight:600;letter-spacing:.2px">Open the machine</span>
+              <span id="explodeReassembleBtn" onclick="explodeReassemble()" style="color:#ff8f3d;font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:4px">&#8634; Close</span>
             </div>
-            <input id="explodeSlider" type="range" min="0" max="100" value="100" step="1" oninput="onExplodeSliderInput(this.value)"
-              style="width:100%;height:4px;appearance:none;-webkit-appearance:none;background:linear-gradient(to right,#ff6b00 0%,#ff6b00 100%,rgba(255,255,255,.18) 100%,rgba(255,255,255,.18) 100%);border-radius:2px;outline:none;cursor:pointer">
+            <input id="explodeSlider" type="range" min="0" max="100" value="0" step="1" oninput="onExplodeSliderInput(this.value)"
+              style="width:100%;height:4px;appearance:none;-webkit-appearance:none;background:linear-gradient(to right,#ff6b00 0%,#ff6b00 0%,rgba(255,255,255,.18) 0%,rgba(255,255,255,.18) 100%);border-radius:2px;outline:none;cursor:pointer">
             <div style="display:flex;justify-content:space-between;margin-top:4px">
-              <span style="color:rgba(255,255,255,.5);font-size:10px">Assembled</span>
+              <span style="color:rgba(255,255,255,.5);font-size:10px">Closed machine</span>
               <span style="color:rgba(255,255,255,.5);font-size:10px">Every piece</span>
             </div>
           </div>
@@ -5503,13 +5503,26 @@ function tNav(d){
 }
 
 function sM(m){
+  var legacyCutaway=(m==='cutaway');
+  if(legacyCutaway) m='tour'; // Cutaway no longer a separate page: it's the far end of the Explore slider
+  if(!legacyCutaway && cutawayOn){ openAmt=0; openTarget=0; applyOpen(); } // instant close
   CM=m;SP=null;TS=0;camTo=null;
   document.querySelectorAll('#MT .mode-pill').forEach(function(t,i){t.classList.toggle('active',['tour','cutaway','picture'][i]===m);});
   document.getElementById('pictureView').style.display=(m==='picture')?'flex':'none';
-  if(m==='cutaway'){startCutaway();document.getElementById('VL').style.display='none';} else {stopCutaway();document.getElementById('VL').style.display=(m==='picture')?'none':'';}
+  var esb=document.getElementById('explodeSliderBar');
+  if(m==='picture'){
+    openAmt=0; openTarget=0; applyOpen();
+    stopCutaway();
+    document.getElementById('VL').style.display='none';
+    if(esb)esb.style.display='none';
+  } else {
+    if(esb){esb.style.display='block';syncExplodeSliderUI();}
+    if(!cutawayOn)document.getElementById('VL').style.display='';
+  }
   document.getElementById('partsCol').style.display=(m==='picture')?'none':'';
   if(m==='picture'){highlightPart(null);controls.autoRotate=false;}
-  if(m==='tour'){TS=0;var p=CAD_PARTS[0];SP=p.id;highlightPart(p.id);rotateTo(p);controls.autoRotate=true;}
+  if(m==='tour' && !legacyCutaway){TS=0;var p=CAD_PARTS[0];SP=p.id;highlightPart(p.id);rotateTo(p);controls.autoRotate=true;}
+  if(m==='tour' && legacyCutaway){ openTarget=1; CM=cutawayOn?'cutaway':'tour'; }
   if(m!=='cutaway' && m!=='picture'){renderParts();}
   renderPanel();renderAboutComponent();
 }
@@ -5548,7 +5561,8 @@ controls.addEventListener('start',function(){controls.autoRotate=false;});
 // ── CUTAWAY (real 3D exploded internal parts) ───────────────────────────────
 var cutawayOn=false, cutawaySel=null, assembledView=false;
 var explodeGroup=null, explodeMeshes={};
-var explodeProgress=1, explodeProgressTarget=1; // 0=assembled, 1=exploded
+var explodeProgress=1, explodeProgressTarget=1; // 0=assembled, 1=exploded (now driven by openAmt)
+var openAmt=0, openTarget=0, closedDist=4.2; // unified slider: 0=closed solid machine, 1=every piece spread out
 var dissectIdx=0, dissectTimer=null;
 var ctRaycaster=new THREE.Raycaster(), ctPointer=new THREE.Vector2();
 
@@ -5598,6 +5612,38 @@ var INTERNAL_PARTS=[
    tip:'Low oil level in the sump, visible as reduced oil return on a system with a sight glass, points to a leak, poor oil return velocity in the piping, or an oil-logged evaporator.'}
 ];
 
+// Some GLBs ship without vertex normals (renders solid black). Build creased normals here:
+// smooth across gentle curves, sharp across hard edges, so parts stay crisp.
+function addCreasedNormals(geo,creaseDeg){
+  var g=geo.index?geo.toNonIndexed():geo;
+  var pos=g.attributes.position, nv=pos.count, nt=Math.floor(nv/3);
+  var fn=new Float32Array(nt*3), fa=new Float32Array(nt); // area-weighted face normals
+  var a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),e1=new THREE.Vector3(),e2=new THREE.Vector3();
+  for(var t=0;t<nt;t++){
+    a.fromBufferAttribute(pos,t*3);b.fromBufferAttribute(pos,t*3+1);c.fromBufferAttribute(pos,t*3+2);
+    e1.subVectors(b,a);e2.subVectors(c,a);e1.cross(e2);
+    var len=e1.length(); fa[t]=len;
+    if(len>0)e1.multiplyScalar(1/len);
+    fn[t*3]=e1.x;fn[t*3+1]=e1.y;fn[t*3+2]=e1.z;
+  }
+  var map={};
+  function key(i){return Math.round(pos.getX(i)*10000)+','+Math.round(pos.getY(i)*10000)+','+Math.round(pos.getZ(i)*10000);}
+  var keys=new Array(nv);
+  for(var i=0;i<nv;i++){var k=key(i);keys[i]=k;(map[k]||(map[k]=[])).push(Math.floor(i/3));}
+  var cosC=Math.cos(creaseDeg*Math.PI/180), out=new Float32Array(nv*3);
+  for(var i2=0;i2<nv;i2++){
+    var t0=Math.floor(i2/3), list=map[keys[i2]], sx=0,sy=0,sz=0;
+    for(var j=0;j<list.length;j++){
+      var u=list[j], d=fn[t0*3]*fn[u*3]+fn[t0*3+1]*fn[u*3+1]+fn[t0*3+2]*fn[u*3+2];
+      if(d>=cosC){sx+=fn[u*3]*fa[u];sy+=fn[u*3+1]*fa[u];sz+=fn[u*3+2]*fa[u];}
+    }
+    var l=Math.sqrt(sx*sx+sy*sy+sz*sz)||1;
+    out[i2*3]=sx/l;out[i2*3+1]=sy/l;out[i2*3+2]=sz/l;
+  }
+  g.setAttribute('normal',new THREE.BufferAttribute(out,3));
+  return g;
+}
+
 var explodeLoadCount=0;
 
 function buildExplodedModel(){
@@ -5637,10 +5683,10 @@ function buildExplodedModel(){
     var geo=(FALLBACK_GEO[p.id]||function(){return new THREE.SphereGeometry(0.5,12,8);})();
     var mp=matPreset(p.id);
     var mat=new THREE.MeshPhysicalMaterial({
-      color:new THREE.Color(rgb[0],rgb[1],rgb[2]),
+      color:new THREE.Color(rgb[0],rgb[1],rgb[2]).convertSRGBToLinear(),
       metalness:mp.metalness, roughness:mp.roughness,
       clearcoat:mp.clearcoat!==undefined?mp.clearcoat:0, clearcoatRoughness:mp.clearcoatRoughness!==undefined?mp.clearcoatRoughness:0.06,
-      transparent:mp.opacity!==undefined && mp.opacity<1, opacity:mp.opacity!==undefined?mp.opacity:1, envMapIntensity:1.0
+      transparent:mp.opacity!==undefined && mp.opacity<1, opacity:mp.opacity!==undefined?mp.opacity:1, envMapIntensity:0.42
     });
     var mesh=new THREE.Mesh(geo,mat);
     var wrapper=new THREE.Group();
@@ -5649,6 +5695,7 @@ function buildExplodedModel(){
     wrapper.userData={id:p.id, baseColor:rgb, baseOpacity:1, meshes:[mesh]};
     explodeGroup.add(wrapper);
     explodeMeshes[p.id]=wrapper;
+    updateExplodePositions();
   }
 
   INTERNAL_PARTS.forEach(function(p){
@@ -5684,11 +5731,12 @@ function buildExplodedModel(){
       var mp=matPreset(p.id);
       model.traverse(function(node){
         if(node.isMesh){
+          if(node.geometry && !node.geometry.attributes.normal){ node.geometry=addCreasedNormals(node.geometry,38); }
           node.material=new THREE.MeshPhysicalMaterial({
-            color:new THREE.Color(rgb[0],rgb[1],rgb[2]),
+            color:new THREE.Color(rgb[0],rgb[1],rgb[2]).convertSRGBToLinear(),
             metalness:mp.metalness, roughness:mp.roughness,
             clearcoat:mp.clearcoat!==undefined?mp.clearcoat:0, clearcoatRoughness:mp.clearcoatRoughness!==undefined?mp.clearcoatRoughness:0.06,
-            transparent:mp.opacity!==undefined && mp.opacity<1, opacity:mp.opacity!==undefined?mp.opacity:1, side:THREE.DoubleSide, envMapIntensity:1.0
+            transparent:mp.opacity!==undefined && mp.opacity<1, opacity:mp.opacity!==undefined?mp.opacity:1, side:THREE.DoubleSide, envMapIntensity:0.42
           });
           meshList.push(node);
         }
@@ -5704,6 +5752,7 @@ function buildExplodedModel(){
       if(existing && existing.parent){ existing.parent.remove(existing); }
       explodeGroup.add(wrapper);
       explodeMeshes[p.id]=wrapper;
+      updateExplodePositions();
       if(cutawaySel===p.id){ applyExplodeHighlight(p.id); }
     }, undefined, function(err){
       console.warn('GLB failed for', p.id, '— using geometry fallback');
@@ -5796,29 +5845,75 @@ var alignOverrides={};
 INTERNAL_PARTS.forEach(function(p){alignOverrides[p.id]={rx:0,ry:0,rz:0,ox:0,oy:0,oz:0};});
 var ALIGN_MODE=location.search.indexOf('align=1')>-1;
 
+// Assembled layout: internals are shrunk + compacted so they sit INSIDE the outer shell,
+// then scale back up to full size as they spread apart.
+var ASM_SCALE=0.5, ASM_K=0.62, ASM_YMID=-2.035, SHELL_C={x:-0.075,y:-0.05,z:-0.075};
 function updateExplodePositions(){
   INTERNAL_PARTS.forEach(function(p){
     var m=explodeMeshes[p.id]; if(!m)return;
-    // INTERNAL_PARTS uses yPos/xPos — lerp from assembled (origin) to exploded position
-    var tx=lerp(0, p.xPos||0, explodeProgress);
-    var ty=lerp(0, p.yPos||0, explodeProgress);
-    m.position.set(tx, ty, 0);
+    var ay=SHELL_C.y+((p.yPos||0)-ASM_YMID)*ASM_K*ASM_SCALE;
+    m.position.set(lerp(SHELL_C.x,p.xPos||0,explodeProgress), lerp(ay,p.yPos||0,explodeProgress), lerp(SHELL_C.z,0,explodeProgress));
+    m.scale.setScalar(lerp(ASM_SCALE,1,explodeProgress));
   });
 }
 
+function clamp01(x){return Math.max(0,Math.min(1,x));}
+// One slider drives everything: shell fades away, internals fit inside then spread apart.
+function applyOpen(){
+  var ep=clamp01((openAmt-0.12)/0.88);
+  var shellA=clamp01(1-openAmt/0.22);
+  explodeProgress=ep; updateExplodePositions();
+  Object.keys(partMeshes).forEach(function(id){
+    var m=partMeshes[id]; if(!m)return;
+    var mat=m.material;
+    mat.transparent=shellA<0.999; mat.opacity=shellA;
+    m.visible=shellA>0.01;
+    m.scale.setScalar(1+0.10*(1-shellA));
+  });
+  if(explodeGroup)explodeGroup.visible=openAmt>0.005;
+  // camera: pull back + re-centre as parts spread
+  var off=camera.position.clone().sub(controls.target);
+  if(openAmt<0.001){ if(off.length()>0.5)closedDist=off.length(); }
+  controls.target.set(0,lerp(0,-2.10,ep),0);
+  if(off.length()>0.01){ off.setLength(closedDist*lerp(1,9/4.2,ep)); camera.position.copy(controls.target).add(off); }
+  // swap parts list / panel between outer parts and internal parts
+  if(!cutawayOn && openAmt>0.2) enterInnerUI();
+  else if(cutawayOn && openAmt<0.17) leaveInnerUI();
+}
+
+function enterInnerUI(){
+  cutawayOn=true; CM='cutaway'; cutawaySel=null; assembledView=false;
+  document.getElementById('cutawayView').style.display='flex';
+  document.getElementById('VL').style.display='none';
+  document.getElementById('searchInput').parentElement.style.display='none';
+  document.querySelector('.parts-hdr .hdr-text').innerHTML='Internal Parts &middot; <span id="partCount" style="font-weight:400;text-transform:none;letter-spacing:0">'+INTERNAL_PARTS.length+' parts</span>';
+  renderCutawayParts();
+  dissectIdx=0; subSel=-1;
+  if(INTERNAL_PARTS.length){ selectExplodePart(INTERNAL_PARTS[0].id); }
+}
+function leaveInnerUI(){
+  cutawayOn=false; cutawaySel=null; CM='tour';
+  dissectStopPlay();
+  hidePinnedCard(); hideHoverChip();
+  document.getElementById('cutawayView').style.display='none';
+  document.getElementById('VL').style.display='';
+  document.getElementById('searchInput').parentElement.style.display='';
+  document.querySelector('.parts-hdr .hdr-text').innerHTML='Parts &middot; <span id="partCount" style="font-weight:400;text-transform:none;letter-spacing:0">'+CAD_PARTS.length+' parts</span>';
+  TS=0; SP=CAD_PARTS[0].id; highlightPart(SP);
+  renderParts(); renderPanel(); renderAboutComponent();
+}
+
 function onExplodeSliderInput(v){
-  explodeProgressTarget = v/100;
-  assembledView = (explodeProgressTarget<=0);
+  openTarget = v/100; camTo=null;
   syncExplodeSliderUI(v);
 }
 function explodeReassemble(){
-  explodeProgressTarget = 0;
-  assembledView = true;
+  openTarget = 0; camTo=null;
 }
 function syncExplodeSliderUI(forceVal){
   var slider=document.getElementById('explodeSlider');
   if(!slider)return;
-  var pct = forceVal!==undefined ? forceVal : Math.round(explodeProgress*100);
+  var pct = forceVal!==undefined ? forceVal : Math.round(openAmt*100);
   if(document.activeElement!==slider){ slider.value = pct; }
   slider.style.background = 'linear-gradient(to right,#ff6b00 0%,#ff6b00 '+pct+'%,rgba(255,255,255,.18) '+pct+'%,rgba(255,255,255,.18) 100%)';
 }
@@ -5897,7 +5992,7 @@ function applyExplodeHighlight(activeId){
         mesh.material.forEach(function(mat){ if(mat) mat.opacity=targetOpacity; });
         return;
       }
-      mesh.material.color.setRGB(rgb[0],rgb[1],rgb[2]);
+      mesh.material.color.setRGB(rgb[0],rgb[1],rgb[2]).convertSRGBToLinear();
       mesh.material.emissive.setRGB(emissive[0],emissive[1],emissive[2]);
       mesh.material.opacity=targetOpacity;
     });
@@ -6104,10 +6199,11 @@ function toggleFlow(){
 // ── Loop ──
 (function loop(){
   requestAnimationFrame(loop);
-  if(Math.abs(explodeProgress-explodeProgressTarget)>0.001){
-    explodeProgress+=(explodeProgressTarget-explodeProgress)*0.08;
-    updateExplodePositions();
-    if(cutawayOn)syncExplodeSliderUI();
+  if(Math.abs(openAmt-openTarget)>0.0005){
+    openAmt+=(openTarget-openAmt)*0.12;
+    if(Math.abs(openAmt-openTarget)<0.0005)openAmt=openTarget;
+    applyOpen();
+    syncExplodeSliderUI();
   }
   if(camTo&&camT<1){
     camT=Math.min(1,camT+0.04);
