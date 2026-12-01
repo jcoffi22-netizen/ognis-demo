@@ -391,7 +391,7 @@ body{font-family:'Inter',sans-serif;background:var(--sc-bg);color:var(--sc-text)
           <canvas id="c"></canvas>
           <div id="cutawayView" style="position:absolute;inset:0;display:none;pointer-events:none"></div>
           <div id="cutawayHoverChip" style="display:none;position:absolute;pointer-events:none;background:rgba(10,10,10,.92);border:1px solid rgba(255,107,0,.5);border-radius:6px;padding:5px 10px;font-family:'Inter',sans-serif;font-size:12px;font-weight:700;color:#fff;white-space:nowrap;z-index:20;transform:translate(14px,-50%)"></div>
-          <div id="cutawayPinnedCard" style="display:none;position:absolute;pointer-events:auto;max-width:260px;background:rgba(10,10,10,.94);border:1px solid rgba(255,107,0,.55);border-radius:10px;padding:10px 12px;font-family:'Inter',sans-serif;z-index:21;box-shadow:0 6px 20px rgba(0,0,0,.4)">
+          <div id="cutawayPinnedCard" style="display:none;position:absolute;pointer-events:auto;max-width:300px;background:rgba(10,10,10,.94);border:1px solid rgba(255,107,0,.55);border-radius:10px;padding:10px 12px;font-family:'Inter',sans-serif;z-index:21;box-shadow:0 6px 20px rgba(0,0,0,.4)">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
               <div id="cutawayPinnedName" style="color:#fff;font-size:13px;font-weight:700;letter-spacing:.2px"></div>
               <span onclick="hidePinnedCard()" style="cursor:pointer;color:rgba(255,255,255,.5);font-size:13px;line-height:1">&times;</span>
@@ -420,7 +420,7 @@ body{font-family:'Inter',sans-serif;background:var(--sc-bg);color:var(--sc-text)
           <div class="vp-hint">Drag to rotate · Scroll to zoom</div>
           <div class="vp-loading" id="LD"><div class="vp-spinner"></div><p>Loading CAD model…</p></div>
         </div>
-        <div class="detail-col" id="detailCol">
+        <div class="detail-col" id="detailCol" style="display:none">
           <div class="detail-collapse-btn" onclick="toggleDetail()" title="Collapse panel">‹</div>
           <div class="detail-inner" id="PN"></div>
         </div>
@@ -5334,7 +5334,7 @@ function highlightPart(id){
 // ── Parts list ──
 function renderParts(){
   document.getElementById('PL').innerHTML=CAD_PARTS.map(function(p){
-    return '<div class="part-item '+(SP===p.id?'active':'')+'" onclick="selP(\''+p.id+'\')">'+
+    return '<div class="part-item '+(SP===p.id?'active':'')+'" onclick="selP(\''+p.id+'\');showPinnedCard(\''+p.id+'\',16,16)">'+
       '<div class="part-dot" style="background:'+p.color+'"></div>'+
       '<div class="part-label">'+p.label+'</div></div>';
   }).join('');
@@ -5536,7 +5536,7 @@ function onSearch(q){
   var matches=CAD_PARTS.filter(function(p){return p.label.toLowerCase().indexOf(searchQuery)>=0;});
   document.getElementById('noResults').classList.toggle('show',matches.length===0);
   document.getElementById('PL').innerHTML=matches.map(function(p){
-    return '<div class="part-item '+(SP===p.id?'active':'')+'" onclick="selP(\''+p.id+'\')">'+
+    return '<div class="part-item '+(SP===p.id?'active':'')+'" onclick="selP(\''+p.id+'\');showPinnedCard(\''+p.id+'\',16,16)">'+
       '<div class="part-dot" style="background:'+p.color+'"></div>'+
       '<div class="part-label">'+p.label+'</div></div>';
   }).join('');
@@ -5763,45 +5763,36 @@ function buildExplodedModel(){
     buildFallback(p);
   });
 
-  cv.addEventListener('click',function(ev){
-    if(CM!=='cutaway')return;
-    var rect=cv.getBoundingClientRect();
-    ctPointer.x=((ev.clientX-rect.left)/rect.width)*2-1;
-    ctPointer.y=-((ev.clientY-rect.top)/rect.height)*2+1;
-    ctRaycaster.setFromCamera(ctPointer,camera);
-    var hits=ctRaycaster.intersectObjects(explodeGroup.children,true);
-    if(hits.length){
-      var obj=hits[0].object;
-      while(obj && !obj.userData.id){obj=obj.parent;}
-      if(obj){
-        selectExplodePart(obj.userData.id);
-        showPinnedCard(obj.userData.id, ev.clientX-rect.left, ev.clientY-rect.top);
-      }
-    } else {
-      hidePinnedCard();
-    }
-  });
-
-  cv.addEventListener('mousemove',function(ev){
-    if(CM!=='cutaway'){ hideHoverChip(); return; }
-    var rect=cv.getBoundingClientRect();
-    var mx=ev.clientX-rect.left, my=ev.clientY-rect.top;
+  // Pick whichever stage is showing: internals once the shell has faded, outer parts while closed.
+  function pickPartAt(mx,my,rect){
     ctPointer.x=(mx/rect.width)*2-1;
     ctPointer.y=-(my/rect.height)*2+1;
     ctRaycaster.setFromCamera(ctPointer,camera);
-    var hits=ctRaycaster.intersectObjects(explodeGroup.children,true);
-    if(hits.length){
-      var obj=hits[0].object;
-      while(obj && !obj.userData.id){obj=obj.parent;}
-      if(obj){
-        var p=INTERNAL_PARTS.find(function(x){return x.id===obj.userData.id;});
-        showHoverChip(p?p.label:obj.userData.id, mx, my);
-        cv.style.cursor='pointer';
-        return;
-      }
-    }
-    hideHoverChip();
-    cv.style.cursor='default';
+    var hits;
+    if(CM==='cutaway'){
+      hits=ctRaycaster.intersectObjects(explodeGroup.children,true);
+    } else if(CM==='tour'||CM==='explore'){
+      var ms=Object.keys(partMeshes).map(function(k){return partMeshes[k];}).filter(function(m){return m.visible&&m.material.opacity>0.5;});
+      hits=ctRaycaster.intersectObjects(ms,false);
+    } else return null;
+    if(!hits.length)return null;
+    var obj=hits[0].object;
+    while(obj && !obj.userData.id){obj=obj.parent;}
+    return obj?obj.userData.id:null;
+  }
+  cv.addEventListener('click',function(ev){
+    var rect=cv.getBoundingClientRect(), mx=ev.clientX-rect.left, my=ev.clientY-rect.top;
+    var id=pickPartAt(mx,my,rect);
+    if(!id){ hidePinnedCard(); return; }
+    if(CM==='cutaway'){ selectExplodePart(id); }
+    else { SP=id; controls.autoRotate=false; highlightPart(id); renderParts(); }
+    showPinnedCard(id,mx,my);
+  });
+  cv.addEventListener('mousemove',function(ev){
+    var rect=cv.getBoundingClientRect(), mx=ev.clientX-rect.left, my=ev.clientY-rect.top;
+    var id=pickPartAt(mx,my,rect);
+    if(id){ showHoverChip(partLabel(id),mx,my); cv.style.cursor='pointer'; }
+    else { hideHoverChip(); cv.style.cursor='default'; }
   });
   cv.addEventListener('mouseleave',function(){ hideHoverChip(); });
 }
@@ -5817,8 +5808,12 @@ function hideHoverChip(){
   var el=document.getElementById('cutawayHoverChip');
   if(el)el.style.display='none';
 }
+function partInfo(id){
+  return INTERNAL_PARTS.find(function(z){return z.id===id;})||CAD_PARTS.find(function(z){return z.id===id;});
+}
+function partLabel(id){var p=partInfo(id);return p?p.label:id;}
 function showPinnedCard(id,x,y){
-  var p=INTERNAL_PARTS.find(function(z){return z.id===id;});
+  var p=partInfo(id);
   if(!p)return;
   var card=document.getElementById('cutawayPinnedCard');
   var nameEl=document.getElementById('cutawayPinnedName');
@@ -5829,7 +5824,7 @@ function showPinnedCard(id,x,y){
   var vp=document.getElementById('explorer-viewport');
   var vpW=vp?vp.clientWidth:400, vpH=vp?vp.clientHeight:400;
   card.style.display='block';
-  var cardW=Math.min(260,vpW-32), left=Math.min(x+16,vpW-cardW-16), top=Math.min(y+16,vpH-140);
+  var cardW=Math.min(300,vpW-32), left=Math.min(x+16,vpW-cardW-16), top=Math.min(y+16,vpH-190);
   card.style.left=Math.max(8,left)+'px';
   card.style.top=Math.max(8,top)+'px';
 }
@@ -5882,6 +5877,7 @@ function applyOpen(){
 }
 
 function enterInnerUI(){
+  hidePinnedCard();
   cutawayOn=true; CM='cutaway'; cutawaySel=null; assembledView=false;
   document.getElementById('cutawayView').style.display='flex';
   document.getElementById('VL').style.display='none';
@@ -5904,11 +5900,11 @@ function leaveInnerUI(){
 }
 
 function onExplodeSliderInput(v){
-  openTarget = v/100; camTo=null;
+  openTarget = v/100; camTo=null; hidePinnedCard();
   syncExplodeSliderUI(v);
 }
 function explodeReassemble(){
-  openTarget = 0; camTo=null;
+  openTarget = 0; camTo=null; hidePinnedCard();
 }
 function syncExplodeSliderUI(forceVal){
   var slider=document.getElementById('explodeSlider');
@@ -6064,7 +6060,7 @@ function toggleAssembled(){
 function renderCutawayParts(){
   var pl=document.getElementById('PL');
   pl.innerHTML=INTERNAL_PARTS.map(function(p){
-    var onclick='selectExplodePart(\'' + p.id + '\')';
+    var onclick='selectExplodePart(\'' + p.id + '\');showPinnedCard(\'' + p.id + '\',16,16)';
     return '<div class="part-item cut-item" id="cut-li-'+p.id+'" data-cutid="'+p.id+'" onclick="'+onclick+'" style="cursor:pointer">'+
       '<div class="part-dot" style="background:'+p.color+'"></div>'+
       '<div><div class="part-label">'+p.label+'</div><div class="part-comp-badge">Internal component</div></div>'+
