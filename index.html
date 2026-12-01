@@ -35,6 +35,30 @@ body{font-family:'Inter',sans-serif;background:var(--sc-bg);color:var(--sc-text)
 .btn-orange{padding:8px 20px;border-radius:6px;font-size:14px;font-weight:700;background:var(--sc-orange);color:#fff;border:none;text-decoration:none;cursor:pointer;font-family:'Inter',sans-serif;transition:background .15s}
 .btn-orange:hover{background:#e85e00}
 
+/* DARK MODE */
+body.dark{--sc-val:#f1f3f8;--sc-text:#e8eaf0;--sc-muted:#9aa3b2;--sc-border:#2a2f3a;--sc-bg:#0f1115;--sc-bg2:#171a21;--sc-bg3:#1d212a;--sc-orange-lt:#2a1a0c;color-scheme:dark}
+body.dark .sc-nav{background:#0b0c10;border-bottom-color:#2a2f3a}
+body.dark .sc-logo,body.dark .sc-nav-links a:hover,body.dark .sc-nav-links a.active{color:#fff}
+body.dark .btn-ghost{background:transparent;color:#e8eaf0;border-color:#3a4150}
+body.dark .course-header{background:#0b0c10}
+body.dark .demo-card{background:#12141a}
+body.dark .demo-toolbar{background:#171a21}
+body.dark .comp-pill,body.dark .mode-pill,body.dark .t-btn{background:#1d212a;color:#cbd2de;border-color:#2f3542}
+body.dark .comp-pill:hover,body.dark .mode-pill:hover{color:#fff;border-color:#4a5263}
+body.dark .comp-pill.active{background:#ff6b00;border-color:#ff6b00;color:#fff}
+body.dark .mode-pill.active{background:var(--sc-orange);color:#fff;border-color:var(--sc-orange)}
+body.dark .model-pill.active{background:#2a1a0c}
+body.dark .viewport-col,body.dark #pictureView{background:#0b0c10!important}
+body.dark .vp-label{color:rgba(232,234,240,.5)}
+body.dark .vp-hint{color:rgba(232,234,240,.45)}
+body.dark .vp-loading{background:rgba(11,12,16,.92)}
+body.dark .sc-card,body.dark .tip-box,body.dark .ks-cell{background:#171a21}
+body.dark #acHeading,body.dark #acBody{color:#e8eaf0!important}
+body.dark .breadcrumb sep{color:#3a4150}
+body.dark ::-webkit-scrollbar-thumb{background:#3a4150}
+.theme-toggle{width:36px;height:36px;border-radius:50%;border:1px solid var(--sc-border);background:transparent;color:var(--sc-navy);cursor:pointer;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center}
+body.dark .theme-toggle{color:#ffd37a;border-color:#3a4150}
+
 /* BREADCRUMB */
 .breadcrumb{max-width:1160px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sc-muted)}
 .breadcrumb a{color:var(--sc-muted);text-decoration:none}
@@ -303,7 +327,7 @@ body{font-family:'Inter',sans-serif;background:var(--sc-bg);color:var(--sc-text)
 .dissect-step-lbl{font-size:10px;color:rgba(255,255,255,.5);font-weight:600;letter-spacing:.3px;min-width:64px}
 </style>
 </head>
-<body>
+<body class="dark">
 <div class="errbox" id="EB"></div>
 
 <nav class="sc-nav">
@@ -314,6 +338,7 @@ body{font-family:'Inter',sans-serif;background:var(--sc-bg);color:var(--sc-text)
       <a href="#">Certifications</a><a href="#">For Contractors</a><a href="#">Pricing</a>
     </div>
     <div class="sc-nav-right">
+      <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Toggle dark mode" aria-label="Toggle dark mode"></button>
       <a href="#" class="btn-ghost">Log in</a>
       <a href="#" class="btn-orange">Start Free Trial</a>
     </div>
@@ -371,7 +396,7 @@ body{font-family:'Inter',sans-serif;background:var(--sc-bg);color:var(--sc-text)
         </div>
       </div>
       <div class="explorer-wrap">
-        <div class="parts-col" id="partsCol">
+        <div class="parts-col" id="partsCol" style="display:none">
           <div class="parts-hdr" onclick="toggleParts()">
             <span class="hdr-text">Parts · <span id="partCount" style="font-weight:400;text-transform:none;letter-spacing:0">9 parts</span></span>
             <span class="collapse-arrow">▾</span>
@@ -5463,8 +5488,8 @@ function setAboutComponent(subtitleHtml, bodyHtml, navHtml){
   else { nav.innerHTML=''; nav.style.display='none'; }
 }
 function navWords(prevLabel, prevFn, nextLabel, nextFn){
-  return '<span style="cursor:pointer;color:var(--sc-navy)" onclick="'+prevFn+'">\u2190&nbsp; '+prevLabel+'</span>'+
-    '<span style="cursor:pointer;color:var(--sc-navy);text-align:right" onclick="'+nextFn+'">'+nextLabel+' &nbsp;\u2192</span>';
+  return '<span style="cursor:pointer;color:var(--sc-val,var(--sc-navy))" onclick="'+prevFn+'">\u2190&nbsp; '+prevLabel+'</span>'+
+    '<span style="cursor:pointer;color:var(--sc-val,var(--sc-navy));text-align:right" onclick="'+nextFn+'">'+nextLabel+' &nbsp;\u2192</span>';
 }
 function renderAboutComponent(){
   // Explore mode
@@ -5519,7 +5544,7 @@ function sM(m){
     if(esb){esb.style.display='block';syncExplodeSliderUI();}
     if(!cutawayOn)document.getElementById('VL').style.display='';
   }
-  document.getElementById('partsCol').style.display=(m==='picture')?'none':'';
+  document.getElementById('partsCol').style.display='none';
   if(m==='picture'){highlightPart(null);controls.autoRotate=false;}
   if(m==='tour' && !legacyCutaway){TS=0;var p=CAD_PARTS[0];SP=p.id;highlightPart(p.id);rotateTo(p);controls.autoRotate=true;}
   if(m==='tour' && legacyCutaway){ openTarget=1; CM=cutawayOn?'cutaway':'tour'; }
@@ -5542,6 +5567,12 @@ function onSearch(q){
   }).join('');
 }
 function clearSearch(){searchQuery='';document.getElementById('searchInput').value='';document.getElementById('searchClear').classList.remove('show');document.getElementById('noResults').classList.remove('show');renderParts();}
+
+
+// ── Dark mode (default ON, remembered per viewer) ──
+function applyTheme(d){document.body.classList.toggle('dark',d);var b=document.getElementById('themeToggle');if(b)b.textContent=d?'\u2600':'\u263E';}
+function toggleTheme(){var d=!document.body.classList.contains('dark');applyTheme(d);try{localStorage.setItem('ognisTheme',d?'dark':'light');}catch(e){}}
+(function(){var d=true;try{if(localStorage.getItem('ognisTheme')==='light')d=false;}catch(e){}applyTheme(d);})();
 
 // ── Collapse panels ──
 function toggleParts(){document.getElementById('partsCol').classList.toggle('collapsed');setTimeout(resize,300);}
@@ -6278,7 +6309,7 @@ function selectModel(familyId,modelId){
       sg.innerHTML=Object.entries(CAD_SPECS).map(function(e){
         return '<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--sc-border);font-size:11px">'+
           '<span style="color:var(--sc-muted)">'+e[0]+'</span>'+
-          '<span style="font-weight:600;color:#000">'+e[1]+'</span></div>';
+          '<span style="font-weight:600;color:var(--sc-val,#000)">'+e[1]+'</span></div>';
       }).join('');
     }
   }
@@ -6293,7 +6324,7 @@ initAboutComponent();initFlow();buildModel();buildExplodedModel();renderModelPil
     sg.innerHTML=Object.entries(CAD_SPECS).map(function(e){
       return '<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--sc-border);font-size:11px">'+
         '<span style="color:var(--sc-muted)">'+e[0]+'</span>'+
-        '<span style="font-weight:600;color:#000">'+e[1]+'</span></div>';
+        '<span style="font-weight:600;color:var(--sc-val,#000)">'+e[1]+'</span></div>';
     }).join('');
   }sM('tour');
 requestAnimationFrame(resize);
